@@ -118,7 +118,7 @@ backend/
 frontend/
   src/
     App.tsx               Auth flow + route definitions
-    auth.ts               Cognito SDK integration
+    auth.ts               Sign-in through the shared pool's managed login
     data/
       pipelineStore.ts    Zustand store for all pipeline state
       useStatusSubscription.ts  Live polling for pipeline progress

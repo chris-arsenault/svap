@@ -1,6 +1,7 @@
 type RuntimeConfig = {
   apiBaseUrl?: string;
-  cognitoUserPoolId?: string;
+  authIssuer?: string;
+  authDomain?: string;
   cognitoClientId?: string;
 };
 
@@ -15,6 +16,8 @@ const readRuntime = (value?: string) => (value && value.trim().length > 0 ? valu
 
 export const config = {
   apiBaseUrl: readRuntime(runtimeConfig?.apiBaseUrl) ?? import.meta.env.VITE_API_BASE_URL ?? "",
-  cognitoUserPoolId: readRuntime(runtimeConfig?.cognitoUserPoolId) ?? import.meta.env.VITE_COGNITO_USER_POOL_ID ?? "",
-  cognitoClientId: readRuntime(runtimeConfig?.cognitoClientId) ?? import.meta.env.VITE_COGNITO_CLIENT_ID ?? "",
+  authIssuer: readRuntime(runtimeConfig?.authIssuer) ?? import.meta.env.VITE_AUTH_ISSUER ?? "",
+  authDomain: readRuntime(runtimeConfig?.authDomain) ?? import.meta.env.VITE_AUTH_DOMAIN ?? "",
+  cognitoClientId:
+    readRuntime(runtimeConfig?.cognitoClientId) ?? import.meta.env.VITE_COGNITO_CLIENT_ID ?? "",
 };

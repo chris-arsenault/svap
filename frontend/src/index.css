@@ -599,26 +599,6 @@ html, body, #root {
   width: 280px;
 }
 
-.login-form input {
-  font-family: var(--font-body);
-  font-size: 13px;
-  padding: var(--sp-3) var(--sp-4);
-  background: var(--bg-card);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-  outline: none;
-  transition: border-color 0.15s;
-}
-
-.login-form input:focus {
-  border-color: var(--accent);
-}
-
-.login-form input::placeholder {
-  color: var(--text-muted);
-}
-
 .login-btn {
   font-family: var(--font-display);
   font-size: 12px;
@@ -921,11 +901,6 @@ html, body, #root {
   .splash-card {
     padding: 0 var(--sp-4);
     width: 100%;
-  }
-
-  .login-form input {
-    font-size: 16px;
-    min-height: 44px;
   }
 
   .badge {

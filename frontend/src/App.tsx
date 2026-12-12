@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, type FormEvent } from "react";
+import { useState, useEffect, useCallback } from "react";
+import type { User } from "oidc-client-ts";
 import { Routes, Route } from "react-router-dom";
 import { usePipelineStore } from "./data/pipelineStore";
 import { useLoading, useError, useRefresh } from "./data/usePipelineSelectors";
@@ -16,7 +17,7 @@ import DiscoveryView from "./views/DiscoveryView";
 import ResearchView from "./views/ResearchView";
 import DimensionRegistryView from "./views/DimensionRegistryView";
 import ManagementView from "./views/ManagementView";
-import { signIn, signOut, getSession } from "./auth";
+import { signIn, signOut, loadUser, onUserChanged } from "./auth";
 
 type AuthState = {
   status: "loading" | "signedOut" | "signedIn";
@@ -24,54 +25,45 @@ type AuthState = {
   username: string;
 };
 
+const signedOutAuth: AuthState = { status: "signedOut", token: "", username: "" };
+
+const getDisplayName = (user: User) => {
+  const profile = user.profile as Record<string, unknown>;
+  const name = [profile.name, profile.email, profile["cognito:username"]].find(
+    (value) => typeof value === "string" && value.length > 0
+  );
+  return typeof name === "string" ? name : "";
+};
+
+const authFor = (user: User | null): AuthState =>
+  user?.id_token
+    ? { status: "signedIn", token: user.id_token, username: getDisplayName(user) }
+    : signedOutAuth;
+
 export default function App() {
   const [auth, setAuth] = useState<AuthState>({ status: "loading", token: "", username: "" });
   const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
-    const loadSession = async () => {
-      try {
-        const session = await getSession();
-        if (session) {
-          const payload = session.getIdToken().payload as Record<string, unknown>;
-          const displayName =
-            (typeof payload.name === "string" && payload.name) ||
-            (typeof payload.email === "string" && payload.email) ||
-            (typeof payload["cognito:username"] === "string" && payload["cognito:username"]) ||
-            "";
-          setAuth({ status: "signedIn", token: session.getIdToken().getJwtToken(), username: displayName });
-          return;
-        }
-      } catch (error) {
+    loadUser()
+      .then((user) => setAuth(authFor(user)))
+      .catch((error: unknown) => {
         console.error("Session load failed:", error);
-      }
-      setAuth({ status: "signedOut", token: "", username: "" });
-    };
-    loadSession();
+        setAuth(signedOutAuth);
+      });
+    return onUserChanged((user) => setAuth(authFor(user)));
   }, []);
 
-  const handleSignIn = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const username = String(formData.get("username") ?? "");
-    const password = String(formData.get("password") ?? "");
+  const handleSignIn = () => {
     setErrorMessage("");
-    try {
-      const session = await signIn(username, password);
-      const payload = session.getIdToken().payload as Record<string, unknown>;
-      const displayName =
-        (typeof payload.name === "string" && payload.name) ||
-        (typeof payload.email === "string" && payload.email) ||
-        "";
-      setAuth({ status: "signedIn", token: session.getIdToken().getJwtToken(), username: displayName || username });
-    } catch (error) {
+    signIn().catch((error: unknown) => {
       setErrorMessage((error as Error).message || "Sign in failed");
-    }
+    });
   };
 
   const handleSignOut = useCallback(() => {
-    signOut();
-    setAuth({ status: "signedOut", token: "", username: "" });
+    setAuth(signedOutAuth);
+    signOut().catch((error: unknown) => console.error("Sign out failed:", error));
   }, []);
 
   // Loading state
@@ -89,12 +81,12 @@ export default function App() {
       <div className="splash-screen">
         <div className="splash-card">
           <div className="splash-title">SVAP</div>
-          <form className="login-form" onSubmit={handleSignIn}>
-            <input name="username" type="text" placeholder="Username" required autoComplete="username" />
-            <input name="password" type="password" placeholder="Password" required autoComplete="current-password" />
+          <div className="login-form">
             {errorMessage && <div className="login-error">{errorMessage}</div>}
-            <button type="submit" className="login-btn">Sign in</button>
-          </form>
+            <button type="button" className="login-btn" onClick={handleSignIn}>
+              Sign in
+            </button>
+          </div>
         </div>
       </div>
     );

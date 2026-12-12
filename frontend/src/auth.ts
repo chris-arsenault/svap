@@ -1,71 +1,86 @@
-import {
-  CognitoUserPool,
-  CognitoUser,
-  AuthenticationDetails,
-  CognitoUserSession,
-} from "amazon-cognito-identity-js";
+import { UserManager, WebStorageStateStore, type User } from "oidc-client-ts";
 import { config } from "./config";
 
-const getUserPool = () => {
-  if (!config.cognitoUserPoolId || !config.cognitoClientId) {
-    throw new Error("Missing Cognito configuration");
+// Sign-in runs on the shared Ahara pool's managed login pages, so one sign-in
+// (and its MFA) covers every Ahara app. The API receives the ID token.
+
+let manager: UserManager | undefined;
+
+const siteRoot = () => `${window.location.origin}/`;
+
+const userManager = () => {
+  if (!config.authIssuer || !config.authDomain || !config.cognitoClientId) {
+    throw new Error("Missing sign-in configuration");
   }
-  return new CognitoUserPool({
-    UserPoolId: config.cognitoUserPoolId,
-    ClientId: config.cognitoClientId,
+  manager ??= new UserManager({
+    authority: config.authIssuer,
+    client_id: config.cognitoClientId,
+    redirect_uri: siteRoot(),
+    response_type: "code",
+    scope: "openid email profile",
+    userStore: new WebStorageStateStore({ store: window.localStorage }),
+    automaticSilentRenew: true,
   });
+  return manager;
 };
 
-const getCurrentUser = () => {
+const isSignInCallback = () => {
+  const params = new URLSearchParams(window.location.search);
+  return params.has("code") && params.has("state");
+};
+
+/**
+ * Finishes a redirect back from the sign-in page and puts the address back to
+ * the page sign-in started on. Runs before the router reads the address.
+ */
+export const finishSignIn = async () => {
+  if (!isSignInCallback()) return;
+  let returnTo = "/";
   try {
-    return getUserPool().getCurrentUser();
-  } catch {
-    return null;
+    const user = await userManager().signinRedirectCallback();
+    if (typeof user.state === "string" && user.state.startsWith("/")) returnTo = user.state;
+  } finally {
+    window.history.replaceState(null, "", returnTo);
   }
 };
 
-export const signIn = (username: string, password: string): Promise<CognitoUserSession> => {
-  const authenticationDetails = new AuthenticationDetails({
-    Username: username,
-    Password: password,
-  });
-
-  const user = new CognitoUser({
-    Username: username,
-    Pool: getUserPool(),
-  });
-
-  return new Promise((resolve, reject) => {
-    user.authenticateUser(authenticationDetails, {
-      onSuccess: (session) => resolve(session),
-      onFailure: (error) => reject(error),
-    });
-  });
+/** The stored user, renewed through its refresh token when it has expired. */
+export const loadUser = async (): Promise<User | null> => {
+  const users = userManager();
+  const user = await users.getUser();
+  if (!user || !user.expired) return user;
+  return users.signinSilent().catch(() => null);
 };
 
-export const signOut = () => {
-  const user = getCurrentUser();
-  user?.signOut();
-};
-
-export const getSession = (): Promise<CognitoUserSession | null> => {
-  const user = getCurrentUser();
-  if (!user) {
-    return Promise.resolve(null);
-  }
-  return new Promise((resolve) => {
-    user.getSession((error: Error | null, session: CognitoUserSession | null) => {
-      if (error || !session) {
-        resolve(null);
-        return;
-      }
-      resolve(session);
-    });
+export const signIn = () =>
+  userManager().signinRedirect({
+    state: `${window.location.pathname}${window.location.search}`,
   });
+
+export const signOut = async () => {
+  await userManager().removeUser();
+  const logout = new URL(`https://${config.authDomain}/logout`);
+  logout.searchParams.set("client_id", config.cognitoClientId);
+  logout.searchParams.set("logout_uri", siteRoot());
+  window.location.assign(logout.toString());
 };
 
-/** Get a fresh JWT token, auto-refreshing if expired. */
+export const onUserChanged = (listener: (user: User | null) => void) => {
+  const users = userManager();
+  const loaded = (user: User) => listener(user);
+  const removed = () => listener(null);
+  users.events.addUserLoaded(loaded);
+  users.events.addUserUnloaded(removed);
+  users.events.addSilentRenewError(removed);
+  return () => {
+    users.events.removeUserLoaded(loaded);
+    users.events.removeUserUnloaded(removed);
+    users.events.removeSilentRenewError(removed);
+  };
+};
+
+/** The ID token for API calls, renewed when expired; null when signed out. */
 export const getToken = async (): Promise<string | null> => {
-  const session = await getSession();
-  return session?.getIdToken().getJwtToken() ?? null;
+  const user = await loadUser();
+  return user?.id_token ?? null;
 };
