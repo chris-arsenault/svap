@@ -53,9 +53,8 @@ async fn handler(event: Request) -> LambdaResult {
     let route_info = RouteInfo::from_request(&event);
     info!("Request: {}", route_info.route_key);
 
-    let db_client = match connect_database().await {
-        Ok(client) => client,
-        Err(response) => return response,
+    let Some(db_client) = connect_database().await else {
+        return ok_json(500, json!({"detail": "Database connection failed"}));
     };
     let result = route(&route_info, &event, &db_client).await;
     route_response(result, &route_info.route_key)
@@ -73,18 +72,12 @@ fn api_error(code: u16, msg: &str) -> Box<dyn std::error::Error + Send + Sync> {
     format!("{}:{}", code, msg).into()
 }
 
-async fn connect_database() -> Result<tokio_postgres::Client, LambdaResult> {
+async fn connect_database() -> Option<tokio_postgres::Client> {
     let database_url = resolve_database_url();
-    match db::connect(&database_url).await {
-        Ok(client) => Ok(client),
-        Err(e) => {
-            error!("Database connection failed: {}", e);
-            Err(ok_json(
-                500,
-                json!({"detail": "Database connection failed"}),
-            ))
-        }
-    }
+    db::connect(&database_url)
+        .await
+        .inspect_err(|e| error!("Database connection failed: {}", e))
+        .ok()
 }
 
 fn route_response(result: ApiResult<Value>, route_key: &str) -> LambdaResult {
