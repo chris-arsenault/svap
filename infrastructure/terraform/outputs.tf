@@ -20,5 +20,5 @@ output "cognito_user_pool_id" {
 
 output "cognito_client_id" {
   description = "SVAP Cognito app client ID"
-  value       = module.cognito.client_id
+  value       = local.web_client_id
 }

@@ -2,7 +2,7 @@ import { UserManager, WebStorageStateStore, type User } from "oidc-client-ts";
 import { config } from "./config";
 
 // Sign-in runs on the shared Ahara pool's managed login pages, so one sign-in
-// (and its MFA) covers every Ahara app. The API receives the ID token.
+// (and its MFA) covers every Ahara app. The API receives the access token.
 
 let manager: UserManager | undefined;
 
@@ -79,8 +79,8 @@ export const onUserChanged = (listener: (user: User | null) => void) => {
   };
 };
 
-/** The ID token for API calls, renewed when expired; null when signed out. */
+/** The access token for API calls, renewed when expired; null when signed out. */
 export const getToken = async (): Promise<string | null> => {
   const user = await loadUser();
-  return user?.id_token ?? null;
+  return user?.access_token ?? null;
 };

@@ -6,15 +6,12 @@ module "ctx" {
   source = "git::https://github.com/chris-arsenault/ahara-tf-patterns.git//modules/platform-context"
 }
 
-module "cognito" {
-  source  = "git::https://github.com/chris-arsenault/ahara-tf-patterns.git//modules/cognito-app"
-  name    = "${local.prefix}-app"
-  cognito = module.ctx.cognito
+data "aws_ssm_parameter" "web_client_id" {
+  name = "/ahara-auth/web-client-id"
+}
 
-  # Managed login: the site sends people to the pool's pages and back.
-  public_oauth_client = true
-  callback_urls       = ["https://${local.hostname}/"]
-  logout_urls         = ["https://${local.hostname}/"]
+locals {
+  web_client_id = nonsensitive(data.aws_ssm_parameter.web_client_id.value)
 }
 
 # =============================================================================
@@ -151,7 +148,7 @@ module "api" {
     SVAP_CONFIG_BUCKET         = aws_s3_bucket.data.bucket
     PIPELINE_STATE_MACHINE_ARN = aws_sfn_state_machine.pipeline.arn
     COGNITO_USER_POOL_ID       = module.ctx.cognito_user_pool_id
-    COGNITO_CLIENT_ID          = module.cognito.client_id
+    COGNITO_CLIENT_ID          = local.web_client_id
   }
 
   iam_policy = [data.aws_iam_policy_document.lambda.json]
@@ -162,7 +159,16 @@ module "api" {
       routes = [
         { priority = 300, paths = ["/api/health"], methods = ["GET"], authenticated = false },
         { priority = 301, paths = ["/api/*"], methods = ["GET", "HEAD"], authenticated = false },
-        { priority = 302, paths = ["/api/*"], authenticated = true },
+        {
+          priority      = 302
+          paths         = ["/api/*"]
+          authenticated = true
+          jwt_claims = [
+            { name = "client_id", values = [local.web_client_id] },
+            { name = "ahara_apps", format = "string-array", values = ["svap"] },
+            { name = "token_use", values = ["access"] },
+          ]
+        },
       ]
     }
   }
@@ -373,6 +379,6 @@ module "site" {
     apiBaseUrl      = "https://${local.api_domain}/api"
     authIssuer      = module.ctx.cognito_issuer
     authDomain      = module.ctx.cognito_domain
-    cognitoClientId = module.cognito.client_id
+    cognitoClientId = local.web_client_id
   }
 }

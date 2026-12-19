@@ -36,8 +36,8 @@ const getDisplayName = (user: User) => {
 };
 
 const authFor = (user: User | null): AuthState =>
-  user?.id_token
-    ? { status: "signedIn", token: user.id_token, username: getDisplayName(user) }
+  user?.access_token
+    ? { status: "signedIn", token: user.access_token, username: getDisplayName(user) }
     : signedOutAuth;
 
 export default function App() {
